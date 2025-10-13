@@ -2,99 +2,98 @@
 import cv2
 import rclpy
 import os
-import serial
-import time
 from deepface import DeepFace
 from rclpy.node import Node
 
-from std_msgs.msg import String
+from std_msgs.msg import String, Int64
 
 #Tells code not to use GPU (for future expansion, unless continue with laptops)
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
-
-
-# Load face cascade classifier
-face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
-
-# Start capturing video
-cap = cv2.VideoCapture(0)
-
-arduino = serial.Serial("/dev/ttyACM0", 9600)
-time.sleep(2)
-
-# class Expression_detection():
-
-while True:
-    # Capture frame-by-frame
-    ret, frame = cap.read()
-
-    # Convert frame to grayscale
-    gray_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-
-    # Convert grayscale frame to RGB format
-    rgb_frame = cv2.cvtColor(gray_frame, cv2.COLOR_GRAY2RGB)
-
-    # Detect faces in the frame
-    faces = face_cascade.detectMultiScale(gray_frame, scaleFactor=1.1, minNeighbors=5, minSize=(30, 30))
-
-    for (x, y, w, h) in faces:
-        # Extract the face ROI (Region of Interest)
-        face_roi = rgb_frame[y:y + h, x:x + w]
-
-        
-        # Perform emotion analysis on the face ROI
-        result = DeepFace.analyze(face_roi, actions=['emotion'], enforce_detection=False)
-
-        # Determine the dominant emotion
-        emotion = result[0]['dominant_emotion']
-
-        # Draw rectangle around face and label with predicted emotion
-        cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 0, 255), 2)
-        cv2.putText(frame, emotion, (x, y - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 255), 2)
-
-
-    # Display the resulting frame
-    cv2.imshow('Real-time Emotion Detection', frame)
-
-    # Press 'q' to exit
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
-
-# Release the capture and close all windows
-cap.release()
-cv2.destroyAllWindows()
-
 
 class emote(Node):
 
     def __init__(self):
         super().__init__('emote')
-        self.publisher_ = self.create_publisher(String, 'topic', 10)
-        timer_period = 0.5  # seconds
+        self.publisher_ = self.create_publisher(Int64, 'emote', 10)
+        timer_period = 1/30 # seconds
         self.timer = self.create_timer(timer_period, self.timer_callback)
-        self.i = 0
+        self.expression = {"happy": 1, "sad": 2, "fear": 3, "surprise": 4, "neutral": 5, "angry": 6, "disgust": 7}
+        
+        # Load face cascade classifier
+        self.face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
+
+        # Start capturing video
+        self.cap = cv2.VideoCapture(0)
+        if not self.cap.isOpened():
+            self.get_logger().error("Cannot open webcam")
+
+    def get_largest_face(self, faces): #finds the largest faces on the screen, and focuses on that
+        if len(faces) == 0:
+            return None
+        largest_face = max(faces, key=lambda rect: rect[2] * rect[3])
+        return largest_face
 
     def timer_callback(self):
-        msg = String()
-        msg.data = emotion
-        self.publisher_.publish(msg)
-        self.get_logger().info('Publishing: "%s"' % msg.data)
-        self.i += 1
+        # Capture frame-by-frame
+        ret, frame = self.cap.read()
+
+        # Convert frame to grayscale
+        if ret:
+            gray_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+            # Convert grayscale frame to RGB format
+            # rgb_frame = cv2.cvtColor(gray_frame, cv2.COLOR_GRAY2RGB) #don't use it, but it's in here if needed
+
+            # Detect faces in the frame
+            faces = self.face_cascade.detectMultiScale(gray_frame, scaleFactor=1.1, minNeighbors=5, minSize=(30, 30))
+
+        if len(faces) == 0:
+            cv2.imshow('Real-time Emotion Detection', frame)
+            cv2.waitKey(1)
+            return
+
+        # Focus on the largest face
+        largest_face = self.get_largest_face(faces)
+        x, y, w, h = largest_face
+        face_roi = frame[y:y + h, x:x + w]
+
+        try:
+            result = DeepFace.analyze(face_roi, actions=['emotion'], enforce_detection=False)
+            emotion = result[0]['dominant_emotion']
+            emotion_id = self.expression.get(emotion, 0)
+
+            # Draw bounding box and emotion text
+            cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 0, 255), 2)
+            cv2.putText(frame, emotion, (x, y - 10),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 255), 2)
+
+            # Publish emotion ID
+            msg = Int64()
+            msg.data = emotion_id
+            self.publisher_.publish(msg)
+
+        except Exception as e:
+            self.get_logger().error(f"Error analyzing face: {e}")
+
+        cv2.imshow('Real-time Emotion Detection', frame)
+        cv2.waitKey(1)
+
+
+    def emote_node(self):
+        self.cap.release()
+        cv2.destroyAllWindows()
 
 
 def main(args=None):
     rclpy.init(args=args)
-
-    emote = emote()
-
-    rclpy.spin(emote)
-
-    # Destroy the node explicitly
-    # (optional - otherwise it will be done automatically
-    # when the garbage collector destroys the node object)
-    emote.destroy_node()
-    rclpy.shutdown()
-
+    node = emote()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
 
 if __name__ == '__main__':
     main()
