@@ -1,4 +1,3 @@
-#check and see if this will run on Pi
 import cv2
 import rclpy
 import os
@@ -97,3 +96,5 @@ def main(args=None):
 
 if __name__ == '__main__':
     main()
+
+    #see if there's a way that this can export a number taken from the largest percentage of emotions shown of 3 seconds of data, and just send out a number every 3-6 seconds, 
