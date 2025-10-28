@@ -21,6 +21,7 @@ setup(
     entry_points={
         'console_scripts': [
             'emotion_pub = tooney_2025.emotion_pub:main',
+            'centroid_pub = tooney_2025.centroid_pub:main',
         ],
     },
 )

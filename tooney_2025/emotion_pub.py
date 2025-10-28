@@ -1,3 +1,5 @@
+#this is a publisher that takes emotion data and publishes them as a string, that then gets interpreted by arduino_control to express an emotion.
+
 import cv2
 import rclpy
 import os
@@ -97,4 +99,7 @@ def main(args=None):
 if __name__ == '__main__':
     main()
 
-    #see if there's a way that this can export a number taken from the largest percentage of emotions shown of 3 seconds of data, and just send out a number every 3-6 seconds, 
+    #see if there's a way that this can export a number taken from the largest percentage of emotions shown of 3 seconds of data, and just send out a number every 3-6 seconds. Probably best put in Motor control
+    #figure out how to send separate messages for bounding box position in the frame, to get the robot to face the person
+    #Get TF2 Working
+    #
