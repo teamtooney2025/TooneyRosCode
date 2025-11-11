@@ -22,6 +22,7 @@ setup(
         'console_scripts': [
             'emotion_pub = tooney_2025.emotion_pub:main',
             'centroid_pub = tooney_2025.centroid_pub:main',
+            'arduino_control = tooney_2025.arduino_control:main',
         ],
     },
 )

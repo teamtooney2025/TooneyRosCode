@@ -29,40 +29,34 @@ void updateServos() {
 }
 
 void setup() {
-  Serial.begin(115200);
+  Serial.begin(9600);
   pwm.begin();
   pwm.setPWMFreq(50);
 }
 
 void loop() {
   if (Serial.available()) {
-    String input = Serial.readStringUntil('\n');
-    input.trim();
-
-    if (input.startsWith("[") && input.endsWith("]")) {
-      // matrix received, but we're ignoring it in this version
-      return;
+    byte cmd = Serial.read();  // read raw byte
+    if (cmd >= 1 && cmd <= 7) {
+        switch(cmd) {
+            case 1:
+                targetAngle[4]=10; targetAngle[5]=20; targetAngle[6]=30;
+                targetAngle[7]=40; targetAngle[8]=60; targetAngle[9]=90;
+                Serial.println("done");
+                break;
+            case 4:
+                targetAngle[4]=100; targetAngle[5]=50; targetAngle[6]=10;
+                targetAngle[7]=140; targetAngle[8]=80; targetAngle[9]=20;
+                Serial.println("done");
+                break;
+            case 5:
+                targetAngle[4]=90; targetAngle[5]=90; targetAngle[6]=90;
+                targetAngle[7]=90; targetAngle[8]=90; targetAngle[9]=90;
+                Serial.println("done");
+                break;
+        }
     }
-
-    int cmd = input.toInt();
-    if (cmd >= 0 && cmd <= 6) {
-      switch(cmd) {
-        case 0:
-          targetAngle[4]=10; targetAngle[5]=20; targetAngle[6]=30;
-          targetAngle[7]=40; targetAngle[8]=60; targetAngle[9]=90;
-          break;
-        case 1:
-          targetAngle[4]=100; targetAngle[5]=50; targetAngle[6]=10;
-          targetAngle[7]=140; targetAngle[8]=80; targetAngle[9]=20;
-          break;
-        case 2:
-          targetAngle[4]=90; targetAngle[5]=90; targetAngle[6]=90;
-          targetAngle[7]=90; targetAngle[8]=90; targetAngle[9]=90;
-          break;
-      }
-    }
-  }
-
+}
   updateServos();
   delay(20);
 }
