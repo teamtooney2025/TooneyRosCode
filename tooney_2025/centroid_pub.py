@@ -7,16 +7,15 @@ import numpy
 from deepface import DeepFace
 from rclpy.node import Node
 
-from std_msgs.msg import String, Int64
-
+from geometry_msgs.msg import Point
 #Tells code not to use GPU (for future expansion, unless continue with laptops)
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
 class emote(Node):
 
     def __init__(self):
-        super().__init__('emote')
-        self.publisher_ = self.create_publisher(Int64, 'emote', 10)
+        super().__init__('centroid')
+        self.publisher_ = self.create_publisher(Point, 'centroid', 10)
         timer_period = 1/30 # seconds
         self.timer = self.create_timer(timer_period, self.timer_callback)
         
@@ -36,25 +35,28 @@ class emote(Node):
         valid = areas >= 20000
         faces = faces[valid]
 
-        # print(f"Size of array, after: {faces.shape[0]}")
+        # # print(f"Size of array, after: {faces.shape[0]}")
 
         if faces.shape[0] == 0:
             return None
 
-        largest_idx = numpy.argmax(faces[:, 2] * faces[:, 3])
-        return faces[largest_idx]
+        largest_face = max(faces, key=lambda rect: rect[2] * rect[3])
+        return largest_face
     
-    def get_face_centroid(self, faces, frame, get_largest_face):
-        if get_largest_face != None:
-            for (x, y, w, h) in faces:
-                cx = x + w // 2
-                cy = y + h // 2
+    def get_face_centroid(self, largest_face, frame): #thuis needs to get fixed, so that the centroid does not 
+        if largest_face is not None:
+            (x, y, w, h) = largest_face
+            cx = x + w // 2
+            cy = y + h // 2
 
-                # Draw the bounding box and centroid
-                # cv2.rectangle(frame, (x, y), (x + w, y + h), (255, 0, 0), 2)
-                cv2.circle(frame, (cx, cy), 5, (0, 255, 0), -1)
+            # # Draw the bounding box and centroid
+            # # cv2.rectangle(frame, (x, y), (x + w, y + h), (255, 0, 0), 2)
+            cv2.circle(frame, (cx, cy), 5, (0, 255, 0), -1)
 
-                # print(f"Centroid: ({cx}, {cy})")
+            # # print(f"Centroid: ({cx}, {cy})")
+            return (cx,cy)
+        else:
+            return None
 
 
     def timer_callback(self):
@@ -78,24 +80,24 @@ class emote(Node):
 
         # Focus on the largest face
         largest_face = self.get_largest_face(faces)
-        centroid = self.get_face_centroid(faces, frame)
+        centroid = self.get_face_centroid(largest_face, frame)
         if largest_face is not None:
-            x, y, w, h = largest_face
-            face_roi = frame[y:y + h, x:x + w]
+            (x, y, w, h) = largest_face
+        #     face_roi = frame[y:y + h, x:x + w]
 
             cv2.rectangle(frame, (x, y), (x + w, y + h), (255, 0, 0), 2)
 
             # Publish Centroid data
-            msg = Int64() #data type
-            msg.data = 5#centroid variable
+            msg = Point() #data type
+            msg.x = float(centroid[0]) #centroid variable x
+            msg.y = float(centroid[1]) #centroid variable y
             self.publisher_.publish(msg)
 
-            cv2.imshow('Real-time Emotion Detection', frame)
-            cv2.waitKey(1)
-            
-        else:
-            cv2.imshow('Real-time Emotion Detection', frame)
-            cv2.waitKey(1)
+        #     cv2.imshow('Real-time Emotion Detection', frame)
+        #     cv2.waitKey(1)
+
+        cv2.imshow('Real-time Emotion Detection', frame)
+        cv2.waitKey(1)
 
 
     def emote_node(self):
