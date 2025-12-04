@@ -1,0 +1,1 @@
+self.expression = {"happy": 1, "sad": 2, "fear": 3, "surprise": 4, "neutral": 5, "angry": 6, "disgust": 7}

@@ -3,8 +3,12 @@ from rclpy.node import Node
 from collections import Counter
 from std_msgs.msg import Int64
 # from geometry_msgs.msg import Point
+from ament_index_python.packages import get_package_share_directory
 import serial
+import os
 import time
+from playsound import playsound
+import threading
 
 class CameraSubscriber(Node):
     def __init__(self):
@@ -18,7 +22,7 @@ class CameraSubscriber(Node):
             10)
         self.subscription1
 
-        # Uncomment if you later want centroid control
+        # Uncomment if you later want centroid control. Still needs a switch case in this code, to change the behavior of the arduino, to move the neck or the face
         # self.subscription2 = self.create_subscription(
         #     Point,
         #     '/centroid',
@@ -27,15 +31,19 @@ class CameraSubscriber(Node):
         # self.subscription2
 
         # Initialize Arduino serial connection
+        pkg_dir = get_package_share_directory("tooney_2025")
+        self.sound_dir = os.path.join(pkg_dir, "sounds")
         
-        self.arduino = serial.Serial("/dev/ttyACM0", 9600)
+        self.arduino = serial.Serial("/dev/ttyACM1", 9600)
         time.sleep(2)
         self.get_logger().info("Connected to Arduino")
 
-        self.emotion_counts = Counter()  # Count occurrences
+        self.emotion_counts = Counter()  # Count emotion number occurrences to find the mode emotion
         self.start_time = time.time()
         self.active = True
         self.last_process_time = 0
+        self.emotion_id = 5
+        self.lock = threading.Lock()
 
     def arduino_handler(self, msg):
         current_time = time.time()
@@ -50,22 +58,41 @@ class CameraSubscriber(Node):
 
         emotion_raw = msg.data
         if 0 <= emotion_raw < 8:
-            self.emotion_counts[emotion_raw] += 1  # Count frequency
-
+            with self.lock:
+                self.emotion_counts[emotion_raw] += 1 
+ 
         # Check if 3 seconds have passed
         if time.time() - self.start_time >= 3:
             if self.emotion_counts:
                 # Get the most frequent emotion (mode)
-                emotion_id = self.emotion_counts.most_common(1)[0][0]
-                self.arduino.write(bytes([emotion_id]))
-                self.get_logger().info(f"Sent most frequent emotion {emotion_id} to Arduino.")
+                self.emotion_id = self.emotion_counts.most_common(1)[0][0]
+                if self.emotion_id == 1:
+                    self.BeepBoop("happy.mp3")
+                elif self.emotion_id == 2:
+                    self.BeepBoop("interest.mp3")
+                elif self.emotion_id == 3:
+                    self.BeepBoop("surprise.mp3")
+                elif self.emotion_id == 4:
+                    self.BeepBoop("curious.mp3")
+                elif self.emotion_id == 5:
+                    self.BeepBoop("neutral.mp3")
+                else:
+                    self.BeepBoop("one_more_time.mp3")
+                
+                self.arduino.write(bytes([self.emotion_id]))
+                self.get_logger().info(f"Sent most frequent emotion {self.emotion_id} to Arduino.")
             else:
                 self.get_logger().info("No valid emotion data this cycle.")
+                #self.arduino.write(bytes(1))
 
             # Reset for next round
-            self.emotion_counts.clear()
+            with self.lock:
+                self.emotion_counts.clear()
             self.active = False
             self.wait_for_arduino_done()
+
+    def BeepBoop(self, sound_file): #handles the sounds the fella makes. maybe make this a separate node later?
+        threading.Thread(target=playsound, args=(os.path.join(self.sound_dir, sound_file),), daemon=True).start()
 
     def wait_for_arduino_done(self):
         self.get_logger().info("Waiting for Arduino to finish animation...")
@@ -85,9 +112,9 @@ class CameraSubscriber(Node):
 
             time.sleep(0.1)
 
-        # Pause for 6 seconds before resuming data collection
-        self.get_logger().info("Pausing data collection for 6 seconds...")
-        time.sleep(6)
+        # Pause for 3 seconds before resuming data collection
+        self.get_logger().info("Pausing data collection for 3 seconds...")
+        time.sleep(3)
         self.resume_collection()
 
     def resume_collection(self):
@@ -111,3 +138,7 @@ def main(args=None):
 
 if __name__ == '__main__':
     main()
+
+#------------------------------------TO-DO-----------------------------------------
+# make this code be a double subscriber so that it handles all arduino movement
+# make a separate subscriber for sounds?
